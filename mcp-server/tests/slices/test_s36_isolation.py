@@ -42,10 +42,10 @@ BASE_TOOLS_SHA256 = "94f9567a8b00ecaa52d308e52c4c9fa3a4647de260fa63013435a56a464
 BASE_TOOLS_BYTES = 1631472
 # These whole-file pins change only through a receipted re-lock
 # (see .spectra/evidence/sec-relock/): the CVE-floor re-lock moved both files.
-# re-baselined for the v3.1.0 release version bump (pyproject version and the uv.lock
+# re-baselined for the v3.1.1 release version bump (pyproject version and the uv.lock
 # atlas-aci stanza only)
-PYPROJECT_SHA256 = "7863d10fd14ff804915ba818a19e4173dde99529e9d42378c6578f450cc03cfd"
-UV_LOCK_SHA256 = "6acf74013618ad49f4ca2d7bbb1dea1ef611e55a1dfc86fed9fbf322673cfbbf"
+PYPROJECT_SHA256 = "7244f9b0782bad8be568ad2f03d1fbc20138e40dc2b7fa874ee28c5fcb8eda0d"
+UV_LOCK_SHA256 = "743079181ebeee2c439b16f2fa9ae6c0916fd883fad49ae855675ec7d0b6ee81"
 BANNED = {
     "safe", "proven", "guaranteed", "compliant", "compatible", "incompatible", "breaking",
     "applied", "trusted", "certified", "authentic", "superior", "optimal", "better", "improves",

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.1.1] - 2026-12-09
+
+### Fixed
+
+- `search_text` stops ripgrep after detecting one match beyond the requested limit. It returns `SEARCH_FAILED` on backend errors and `RESPONSE_TOO_LARGE` for an individual JSON event over 1 MiB. A normal no-match search still returns an empty list.
+
 ## [3.1.0] - 2026-11-11
 
 ### Fixed

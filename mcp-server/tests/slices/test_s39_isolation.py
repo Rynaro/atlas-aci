@@ -28,10 +28,10 @@ COMPAT = ROOT / "hosts" / "protocol-compatibility.md"
 TOOLS_SHA = "94f9567a8b00ecaa52d308e52c4c9fa3a4647de260fa63013435a56a4642ac56"
 TOOLS_BYTES = 1631472
 GRAPH_OUTPUT_SHA = "713ec5b6b2af963d556ddc3829dfd6919d52b3be2a9d70d918a5a6e270d4cf60"
-# re-baselined for the v3.1.0 release version bump (pyproject version and the uv.lock
+# re-baselined for the v3.1.1 release version bump (pyproject version and the uv.lock
 # atlas-aci stanza only)
-PYPROJECT_SHA = "7863d10fd14ff804915ba818a19e4173dde99529e9d42378c6578f450cc03cfd"
-UV_LOCK_SHA = "6acf74013618ad49f4ca2d7bbb1dea1ef611e55a1dfc86fed9fbf322673cfbbf"
+PYPROJECT_SHA = "7244f9b0782bad8be568ad2f03d1fbc20138e40dc2b7fa874ee28c5fcb8eda0d"
+UV_LOCK_SHA = "743079181ebeee2c439b16f2fa9ae6c0916fd883fad49ae855675ec7d0b6ee81"
 SERVER_PY_SHA = "e5867df89d60a479d9bdc832be4ba282113c2a30c08cb5d2793e53d9bc909ebf"
 MARKERS = re.compile(
     r"EXTRACTED|INFERRED|AMBIGUOUS|god_node|label_propagation|rationale_for"

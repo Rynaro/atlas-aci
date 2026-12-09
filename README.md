@@ -84,7 +84,7 @@ docker run --rm -i --read-only -v /path/to/your/repo:/repo:ro -v atlas-memex:/me
   ghcr.io/rynaro/atlas-aci serve --repo /repo --memex-root /memex
 ```
 
-The newest published tag is `v3.1.0` (image `ghcr.io/rynaro/atlas-aci:3.1.0`). It prefetches the tree-sitter grammars, so it indexes without network access. Building locally from `main` gives changes made after 3.1.0. [docs/installation.md](docs/installation.md) covers how to build the image locally.
+The newest published tag is `v3.1.1` (image `ghcr.io/rynaro/atlas-aci:3.1.1`). It prefetches the tree-sitter grammars, so it indexes without network access. Building locally from `main` gives changes made after 3.1.1. [docs/installation.md](docs/installation.md) covers how to build the image locally.
 
 </details>
 
@@ -96,7 +96,7 @@ Each tool's output passes the same bounds before the agent sees it. The defaults
 | --- | --- | --- |
 | `view_file` | Read a window of lines from a UTF-8 text file. Binary files are rejected. | 100 lines and 8 KiB per call. `next_cursor` pages the rest. |
 | `list_dir` | What is in this directory? The skip-list applies (`node_modules`, `.git`, `.atlas`, and more). | 200 entries per call. Overflow is flagged. |
-| `search_text` | Where does this regex match? Ripgrep, smart-case by default. | 50 matches per call. 15 s timeout. |
+| `search_text` | Where does this regex match? Ripgrep, smart-case by default. | 50 matches per call. 15 s timeout. Individual ripgrep JSON events over 1 MiB are refused with `RESPONSE_TOO_LARGE`; narrow the scope. |
 | `search_symbol` | Where is this name defined and referenced? Needs an index. | 200 items per list field. Responses capped at 1 MiB. |
 | `graph_query` | Who calls this, what inherits from it, what matters most? Needs an index. | The same caps. Unknown verbs are rejected. |
 | `test_dry_run` | Run one test file. Off unless the operator opts in. | 30 s. 8 KiB per stdout and stderr stream. No OS sandbox. |
@@ -160,6 +160,7 @@ Every bound is enforced in code. None is a hint to the model. Defaults are in [`
 | Bytes per call (`view_file`; each `test_dry_run` stream) | 8 KiB | `config.py` |
 | Entries per `list_dir` call | 200 | `enforcement.py` |
 | Matches per `search_text` call | 50 | `enforcement.py` |
+| Individual `search_text` ripgrep JSON event | 1 MiB | `tools/search_text.py` |
 | Items per list field, every tool | 200 | `server.py` chokepoint |
 | Serialized response, every tool | 1 MiB | `server.py` chokepoint |
 | Calls per minute, whole process | 200 | `enforcement.py` |
@@ -366,7 +367,7 @@ Check that the index exists with `atlas-aci status --repo /path/to/your/repo`, w
 No. Run one process per repository and give each host entry its own name. See [INTEGRATION.md](INTEGRATION.md#multi-repo-setups).
 
 **Which Docker image should I use?**
-The published `v3.1.0` image (`ghcr.io/rynaro/atlas-aci:3.1.0`) is the newest tag. Building locally from `main` gives changes made after 3.1.0: `docker build -t atlas-aci mcp-server`.
+The published `v3.1.1` image (`ghcr.io/rynaro/atlas-aci:3.1.1`) is the newest tag. Building locally from `main` gives changes made after 3.1.1: `docker build -t atlas-aci mcp-server`.
 
 **Do I need to re-index after an upgrade?**
 Only when the schema epoch changes. `serve` still starts, and graph tools return `INDEX_UNAVAILABLE` until a current index exists. See [docs/installation.md](docs/installation.md).

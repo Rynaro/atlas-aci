@@ -7,6 +7,7 @@ import contextlib
 import json
 import shutil
 import time
+from asyncio import IncompleteReadError, LimitOverrunError
 from pathlib import Path
 from typing import Any
 
@@ -14,6 +15,8 @@ from atlas_aci.config import Config
 from atlas_aci.enforcement import Enforcement, ToolError
 
 PREVIEW_MAX_CHARS = 120
+# Bound a single rg JSON event as well as the number of matches.
+MAX_EVENT_BYTES = 1024 * 1024
 
 
 async def search_text(
@@ -63,62 +66,89 @@ async def search_text(
     proc = await asyncio.create_subprocess_exec(
         *cmd,
         stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
+        # Diagnostics were never returned; discard them to avoid a second unbounded pipe.
+        stderr=asyncio.subprocess.DEVNULL,
         cwd=str(config.repo),
+        limit=MAX_EVENT_BYTES,
     )
+    matches: list[dict[str, Any]] = []
+
+    async def collect() -> None:
+        assert proc.stdout is not None
+        while True:
+            try:
+                line = await proc.stdout.readuntil(b"\n")
+            except IncompleteReadError as exc:
+                line = exc.partial
+                if not line:
+                    break
+            except LimitOverrunError as exc:
+                raise ToolError(
+                    "RESPONSE_TOO_LARGE",
+                    "A search result exceeded the maximum event size. Use a narrower scope.",
+                    "narrower_scope",
+                ) from exc
+            if len(line) > MAX_EVENT_BYTES:
+                raise ToolError(
+                    "RESPONSE_TOO_LARGE",
+                    "A search result exceeded the maximum event size. Use a narrower scope.",
+                    "narrower_scope",
+                )
+            try:
+                event = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if event.get("type") != "match":
+                continue
+            data = event["data"]
+            path_text = data["path"].get("text", "")
+            if not path_text:
+                continue
+            try:
+                rel_path = str(Path(path_text).relative_to(config.repo))
+            except ValueError:
+                rel_path = path_text
+            text = data["lines"].get("text", "").rstrip("\n")
+            for sub in data.get("submatches", []):
+                matches.append(
+                    {
+                        "path": rel_path,
+                        "line": data["line_number"],
+                        "col": sub["start"] + 1,
+                        "preview": text[:PREVIEW_MAX_CHARS],
+                    }
+                )
+                if len(matches) > limit:
+                    return
+        code = await proc.wait()
+        if code not in (0, 1):
+            raise ToolError(
+                "SEARCH_FAILED",
+                "Search failed. Check the pattern and scope, then retry.",
+                "none",
+            )
+
     try:
-        stdout_bytes, _stderr_bytes = await asyncio.wait_for(proc.communicate(), timeout=15.0)
+        await asyncio.wait_for(collect(), timeout=15.0)
     except TimeoutError as e:
-        proc.kill()
+        with contextlib.suppress(ProcessLookupError):
+            proc.kill()
         raise ToolError(
             "TIMEOUT",
             "Search exceeded 15s. Use a narrower scope or a more specific pattern.",
             "narrower_scope",
         ) from e
     except BaseException:
-        # Cancellation (e.g. an HTTP client disconnect) must not orphan the rg child.
-        # No await here: the cancel path stays synchronous and the loop reaps the process.
         if proc.returncode is None:
             with contextlib.suppress(ProcessLookupError):
                 proc.kill()
         raise
-
-    matches: list[dict[str, Any]] = []
-    for line in stdout_bytes.splitlines():
-        if not line:
-            continue
-        try:
-            event = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if event.get("type") != "match":
-            continue
-        data = event["data"]
-        path_text = data["path"].get("text", "")
-        if not path_text:
-            continue
-        try:
-            rel_path = str(Path(path_text).relative_to(config.repo))
-        except ValueError:
-            rel_path = path_text
-
-        line_no = data["line_number"]
-        # rg can give us multiple submatches per line; we want one row per match
-        text = data["lines"].get("text", "").rstrip("\n")
-        for sub in data.get("submatches", []):
-            preview = text[:PREVIEW_MAX_CHARS]
-            matches.append(
-                {
-                    "path": rel_path,
-                    "line": line_no,
-                    "col": sub["start"] + 1,
-                    "preview": preview,
-                }
-            )
-            if len(matches) > limit:
-                break
-        if len(matches) > limit:
-            break
+    finally:
+        if proc.returncode is None:
+            with contextlib.suppress(ProcessLookupError):
+                proc.kill()
+        # Drain the bounded StreamReader and reap the child, including after an early match cap.
+        await proc.communicate()
 
     overflow = len(matches) > limit
     matches = matches[:limit]
