@@ -56,6 +56,58 @@ def snapshot(root: Path) -> dict[str, bytes]:
     }
 
 
+def render_codex(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+    return subprocess.CompletedProcess(command, 0, stdout="[agents]\n")
+
+
+@pytest.mark.parametrize("names", [("idg",), ("orran",), ("orran", "idg")])
+def test_scriber_names_keep_the_same_tool_limits(
+    project: tuple[ModuleType, Path], monkeypatch: pytest.MonkeyPatch, names: tuple[str, ...]
+) -> None:
+    module, root = project
+    agents = root / ".claude/agents"
+    (agents / "idg.md").unlink()
+    for name in names:
+        (agents / f"{name}.md").write_text(
+            f"---\nname: {name}\ndescription: Scribe\ngenerated_by: eidolons\n---\n"
+        )
+
+    monkeypatch.setattr(module.subprocess, "run", render_codex)
+    module.configure(root)
+    for name in names:
+        path = agents / f"{name}.md"
+        expected = "tools: [Read, Write, Edit, mcp__crystalium__*]"
+        assert path.read_text().count(expected) == 1
+        path.write_text(path.read_text().replace(expected, "tools: [Read]"))
+    restricted = snapshot(root)
+    module.configure(root)
+    assert snapshot(root) == restricted
+
+
+@pytest.mark.parametrize("invalid", ["unknown", "unmanaged", "mixed", "symlink"])
+def test_refuses_unknown_scriber_ownership_before_writing(
+    project: tuple[ModuleType, Path], monkeypatch: pytest.MonkeyPatch, invalid: str
+) -> None:
+    module, root = project
+    agents = root / ".claude/agents"
+    old, new = agents / "idg.md", agents / "orran.md"
+    if invalid == "unknown":
+        old.write_text("---\nname: other\ndescription: Unknown\n---\n")
+    elif invalid == "unmanaged":
+        old.rename(new)
+        new.write_text("---\nname: orran\ndescription: Scribe\n---\n")
+    elif invalid == "mixed":
+        new.write_text("---\nname: orran\ndescription: Scribe\ngenerated_by: eidolons\n---\n")
+    else:
+        new.symlink_to(old)
+
+    monkeypatch.setattr(module.subprocess, "run", render_codex)
+    before = snapshot(root)
+    with pytest.raises(ValueError, match="Unmanaged adapter"):
+        module.configure(root)
+    assert snapshot(root) == before
+
+
 def test_preserves_host_settings_and_is_idempotent(
     project: tuple[ModuleType, Path], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -142,10 +194,7 @@ def test_accepts_launcher_wrapped_entry(
         )
         path.write_text(json.dumps(config))
 
-    def render(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
-        return subprocess.CompletedProcess(command, 0, stdout="[agents]\n")
-
-    monkeypatch.setattr(module.subprocess, "run", render)
+    monkeypatch.setattr(module.subprocess, "run", render_codex)
     module.configure(root)
     entry = json.loads((root / ".mcp.json").read_text())["mcpServers"]["crystalium"]
     assert entry["command"] == launcher

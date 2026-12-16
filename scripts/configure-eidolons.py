@@ -81,18 +81,47 @@ def configure(root: Path) -> None:
         check=True,
     )
 
-    # IDG's upstream adapter inherits every Claude tool without this list.
-    idg_path = root / ".claude/agents/idg.md"
-    idg = idg_path.read_text()
-    if not any(line.startswith("tools:") for line in idg.splitlines()):
-        lines = idg.splitlines(keepends=True)
-        lines.insert(3, "tools: [Read, Write, Edit, mcp__crystalium__*]\n")
-        idg = "".join(lines)
+    # Limit both the installed adapter and any managed forwarding adapter.
+    agents = root / ".claude/agents"
+    scribers = [
+        path
+        for path in (agents / "orran.md", agents / "idg.md")
+        if path.exists() or path.is_symlink()
+    ]
+    if not scribers:
+        raise FileNotFoundError("Missing Orran or legacy IDG adapter")
+    adapters = {}
+    for path in scribers:
+        if path.is_symlink() or not path.is_file():
+            raise ValueError(f"Unmanaged adapter {path}; no files changed")
+        text = path.read_text()
+        header, separator, _ = (text + "\n").partition("\n---\n")
+        fields = header.splitlines()
+        # The old configurator accepted unmarked IDG adapters. Keep that
+        # compatibility only on the original path when Orran is absent.
+        legacy = (
+            path.name == "idg.md"
+            and len(scribers) == 1
+            and not any(line.startswith("generated_by:") for line in fields)
+        )
+        if (
+            not separator
+            or not header.startswith("---\n")
+            or f"name: {path.stem}" not in fields
+            or (not legacy and "generated_by: eidolons" not in fields)
+        ):
+            raise ValueError(f"Unmanaged adapter {path}; no files changed")
+        if not any(line.startswith("tools:") for line in fields):
+            lines = text.splitlines(keepends=True)
+            lines.insert(min(3, len(fields)), "tools: [Read, Write, Edit, mcp__crystalium__*]\n")
+            text = "".join(lines)
+        adapters[path] = text
 
     write_if_changed(config_path, json.dumps(config, indent=2) + "\n")
     write_if_changed(cursor_path, json.dumps(cursor, indent=2) + "\n")
     write_if_changed(codex_path, rendered.stdout)
-    write_if_changed(idg_path, idg)
+    for path, text in adapters.items():
+        write_if_changed(path, text)
 
 
 def main() -> None:
