@@ -81,18 +81,26 @@ def configure(root: Path) -> None:
         check=True,
     )
 
-    # IDG's upstream adapter inherits every Claude tool without this list.
-    idg_path = root / ".claude/agents/idg.md"
-    idg = idg_path.read_text()
-    if not any(line.startswith("tools:") for line in idg.splitlines()):
-        lines = idg.splitlines(keepends=True)
-        lines.insert(3, "tools: [Read, Write, Edit, mcp__crystalium__*]\n")
-        idg = "".join(lines)
+    # Limit both the installed adapter and any managed forwarding adapter.
+    agents = root / ".claude/agents"
+    scribers = [agents / name for name in ("orran.md", "idg.md") if (agents / name).is_file()]
+    if not scribers:
+        raise FileNotFoundError("Missing Orran or legacy IDG adapter")
+    adapters = {}
+    for path in scribers:
+        if path.is_symlink() or "generated_by: eidolons" not in (text := path.read_text()).splitlines():
+            raise ValueError(f"Unmanaged adapter {path}; no files changed")
+        if not any(line.startswith("tools:") for line in text.splitlines()):
+            lines = text.splitlines(keepends=True)
+            lines.insert(3, "tools: [Read, Write, Edit, mcp__crystalium__*]\n")
+            text = "".join(lines)
+        adapters[path] = text
 
     write_if_changed(config_path, json.dumps(config, indent=2) + "\n")
     write_if_changed(cursor_path, json.dumps(cursor, indent=2) + "\n")
     write_if_changed(codex_path, rendered.stdout)
-    write_if_changed(idg_path, idg)
+    for path, text in adapters.items():
+        write_if_changed(path, text)
 
 
 def main() -> None:
