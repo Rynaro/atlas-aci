@@ -83,16 +83,37 @@ def configure(root: Path) -> None:
 
     # Limit both the installed adapter and any managed forwarding adapter.
     agents = root / ".claude/agents"
-    scribers = [agents / name for name in ("orran.md", "idg.md") if (agents / name).is_file()]
+    scribers = [
+        path
+        for path in (agents / "orran.md", agents / "idg.md")
+        if path.exists() or path.is_symlink()
+    ]
     if not scribers:
         raise FileNotFoundError("Missing Orran or legacy IDG adapter")
     adapters = {}
     for path in scribers:
-        if path.is_symlink() or "generated_by: eidolons" not in (text := path.read_text()).splitlines():
+        if path.is_symlink() or not path.is_file():
             raise ValueError(f"Unmanaged adapter {path}; no files changed")
-        if not any(line.startswith("tools:") for line in text.splitlines()):
+        text = path.read_text()
+        header, separator, _ = (text + "\n").partition("\n---\n")
+        fields = header.splitlines()
+        # The old configurator accepted unmarked IDG adapters. Keep that
+        # compatibility only on the original path when Orran is absent.
+        legacy = (
+            path.name == "idg.md"
+            and len(scribers) == 1
+            and not any(line.startswith("generated_by:") for line in fields)
+        )
+        if (
+            not separator
+            or not header.startswith("---\n")
+            or f"name: {path.stem}" not in fields
+            or (not legacy and "generated_by: eidolons" not in fields)
+        ):
+            raise ValueError(f"Unmanaged adapter {path}; no files changed")
+        if not any(line.startswith("tools:") for line in fields):
             lines = text.splitlines(keepends=True)
-            lines.insert(3, "tools: [Read, Write, Edit, mcp__crystalium__*]\n")
+            lines.insert(min(3, len(fields)), "tools: [Read, Write, Edit, mcp__crystalium__*]\n")
             text = "".join(lines)
         adapters[path] = text
 
